@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN" class="antialiased">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Minimal Nav — 极简导航</title>
+
+  <!-- Tailwind CDN (无需构建) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* Small helper classes using Tailwind utilities with inline CSS for plain HTML file */
+    .card {
+      border-radius: 0.75rem; /* rounded-xl */
+      border: 1px solid rgba(0,0,0,0.06);
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(16,24,40,0.04);
+    }
+    .dark .card {
+      background: #0f172a; /* slate-900 */
+      border-color: rgba(148,163,184,0.08); /* slate borders lighter */
+      box-shadow: 0 1px 2px rgba(2,6,23,0.6);
+    }
+
+    /* Ad responsiveness */
+    #adBanner img, #adBanner iframe {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 0.5rem;
+    }
+    /* Desktop height bigger, mobile smaller */
+    #adBanner { height: 90px; }
+    @media (max-width: 640px) {
+      #adBanner { height: 50px; } /* mobile-friendly */
+    }
+
+    /* bottom safe area to avoid overlap on mobile */
+    body { padding-bottom: 6.5rem; }
+
+    /* small card icon */
+    .icon-box { width: 48px; height: 48px; border-radius: 0.5rem; display:flex;align-items:center;justify-content:center;font-size:18px; }
+    .dark .icon-box { background: #0b1220; color: #fff; }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 transition-colors">
+
+  <!-- Header: logo + search + theme -->
+  <header class="max-w-5xl mx-auto px-4 py-6 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 bg-white dark:bg-slate-800 rounded-lg flex items-center justify-center font-semibold">LN</div>
+      <div>
+        <div id="siteTitle" class="text-lg font-bold">Minimal Nav</div>
+        <div id="siteSubtitle" class="text-xs text-slate-500 dark:text-slate-400">快速访问你常用的网站</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <input id="search" type="search" placeholder="搜索站点或按回车" class="px-3 py-2 rounded-lg border dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring" />
+      <button id="themeToggle" class="px-3 py-2 rounded-lg border dark:border-slate-700">主题</button>
+    </div>
+  </header>
+
+  <!-- Main grid -->
+  <main class="max-w-5xl mx-auto px-4">
+    <section id="navGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-8">
+      <!-- cards rendered by JS -->
+    </section>
+
+    <!-- dashboard placeholders -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+      <div class="card p-4">天气（占位）</div>
+      <div class="card p-4">待办（占位）</div>
+      <div class="card p-4">统计（占位）</div>
+    </section>
+  </main>
+
+  <!-- Fixed bottom: responsive full-width ad banner -->
+  <div class="fixed left-0 right-0 bottom-0 flex justify-center p-4 bg-transparent pointer-events-none">
+    <div id="adBanner" class="w-full max-w-5xl rounded-lg pointer-events-auto">
+      <!--
+        Replace the content below with your ad code:
+        Option A: image banner <img src="...">
+        Option B: iframe ad provider <iframe src="..." sandbox="allow-scripts allow-same-origin" ...></iframe>
+        Option C: third-party script (place here)
+      -->
+      <img src="https://via.placeholder.com/970x90.png?text=AD+Banner+970x90+%7C+Replace+Me" alt="ad" style="border-radius:0.5rem;">
+    </div>
+  </div>
+
+  <!-- lang select -->
+  <div class="fixed right-4 bottom-24 z-50">
+    <select id="langSelect" class="p-2 rounded bg-white dark:bg-slate-800 border dark:border-slate-700 text-sm">
+      <option value="en">English</option>
+      <option value="zh" selected>中文</option>
+      <option value="es">Español</option>
+    </select>
+  </div>
+
+<script>
+/* ============ CONFIG ============ */
+/* Replace with your Worker URL after deployment (e.g., https://<name>.workers.dev/links) */
+const API_URL = 'https://REPLACE_WITH_YOUR_WORKER.workers.dev/links';
+
+/* Fallback static links if Worker is down */
+const FALLBACK_LINKS = [
+  { title: 'Google', href: 'https://google.com', icon: '🌐' },
+  { title: 'YouTube', href: 'https://youtube.com', icon: '📺' },
+  { title: 'GitHub', href: 'https://github.com', icon: '🐙' },
+  { title: 'Cloudflare', href: 'https://cloudflare.com', icon: '☁️' },
+  { title: 'ChatGPT', href: 'https://chat.openai.com', icon: '🤖' },
+  { title: 'Amazon', href: 'https://amazon.com', icon: '🛒' },
+  { title: 'Twitter', href: 'https://twitter.com', icon: '🐦' },
+  { title: 'Bing', href: 'https://bing.com', icon: '🔎' }
+];
+/* ================================= */
+
+const navGrid = document.getElementById('navGrid');
+const searchInput = document.getElementById('search');
+const langSelect = document.getElementById('langSelect');
+const themeToggle = document.getElementById('themeToggle');
+
+let LINKS = [];
+
+/* utility to create card DOM */
+function createCard(link) {
+  const a = document.createElement('a');
+  a.className = 'card p-4 flex flex-col items-center justify-center gap-2 text-center hover:scale-[1.02] transition transform';
+  a.href = link.href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.innerHTML = `
+    <div class="icon-box" style="background:#f3f4f6;border-radius:.5rem;display:flex;align-items:center;justify-content:center;">
+      ${link.icon || '◻'}
+    </div>
+    <div class="font-medium text-sm mt-1">${link.title}</div>
+    <div class="text-xs text-slate-500 dark:text-slate-400">${link.href}</div>
+  `;
+  return a;
+}
+
+/* render list */
+function renderLinks(list) {
+  navGrid.innerHTML = '';
+  list.forEach(link => navGrid.appendChild(createCard(link)));
+}
+
+/* load from worker (no cache) */
+async function loadLinksFromWorker() {
+  try {
+    const res = await fetch(API_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error('fetch failed');
+    const data = await res.json();
+    LINKS = data.links && data.links.length ? data.links : FALLBACK_LINKS;
+  } catch (e) {
+    console.warn('Worker fetch failed, use fallback', e);
+    LINKS = FALLBACK_LINKS;
+  }
+  renderLinks(LINKS);
+}
+
+/* search filter */
+searchInput.addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) {
+    renderLinks(LINKS); return;
+  }
+  const filtered = LINKS.filter(l => (l.title + ' ' + l.href).toLowerCase().includes(q));
+  renderLinks(filtered);
+});
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const first = navGrid.querySelector('a');
+    if (first) first.click();
+  }
+});
+
+/* theme */
+function applySavedTheme() {
+  const saved = localStorage.getItem('site-theme');
+  if (saved === 'light') document.documentElement.classList.remove('dark');
+  else if (saved === 'dark') document.documentElement.classList.add('dark');
+  else {
+    const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+    if (!prefersLight) document.documentElement.classList.add('dark');
+  }
+}
+themeToggle.addEventListener('click', () => {
+  const isDark = document.documentElement.classList.toggle('dark');
+  localStorage.setItem('site-theme', isDark ? 'dark' : 'light');
+});
+
+/* language simple switch */
+const I18N = {
+  en: { title: 'Minimal Nav', subtitle: 'Quick access to your favorite sites', placeholder: 'Search...' },
+  zh: { title: '极简导航', subtitle: '快速访问你常用的网站', placeholder: '搜索站点或按回车' },
+  es: { title: 'Navegación Minimal', subtitle: 'Acceso rápido a tus sitios favoritos', placeholder: 'Buscar...' }
+};
+langSelect.addEventListener('change', () => {
+  const v = langSelect.value;
+  const t = I18N[v];
+  document.getElementById('siteTitle').textContent = t.title;
+  document.getElementById('siteSubtitle').textContent = t.subtitle;
+  searchInput.placeholder = t.placeholder;
+  localStorage.setItem('site-lang', v);
+});
+
+/* init */
+(function init() {
+  const savedLang = localStorage.getItem('site-lang') || 'zh';
+  langSelect.value = savedLang;
+  langSelect.dispatchEvent(new Event('change'));
+  applySavedTheme();
+  loadLinksFromWorker();
+})();
+</script>
+</body>
+</html>
